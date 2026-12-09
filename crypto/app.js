@@ -1,12 +1,15 @@
-var VERSION = "1";
+var VERSION = "2";
 
 /* Дані збирає GitHub Actions у crypto.json двічі на годину. Сторінка спершу
    малює їх (щоб відкривалася миттєво й працювала без мережі), а тоді тихо
    підтягує живі ціни напряму з CoinGecko. Якщо живий запит не вдався —
    лишаються дані з файлу, без помилок на екрані. */
 
-var CG_IDS = "bitcoin,ethereum,ripple,cardano,hedera-hashgraph,litecoin,dogecoin," +
-             "shiba-inu,uniswap,decentraland,the-graph,the-sandbox,trust-wallet-token";
+/* Перелік монет задано тут, а не лише в crypto.json: якщо склад змінюється,
+   сторінка одразу показує новий, не чекаючи наступного збору даних. */
+var CG_LIST = ["bitcoin","ethereum","ripple","cardano","litecoin","dogecoin",
+               "shiba-inu","uniswap","decentraland","the-graph","the-sandbox","trust-wallet-token"];
+var CG_IDS = CG_LIST.join(",");
 var K_QTY = "crypto-qty-v1", K_TAB = "crypto-tab-v1", K_SORT = "crypto-sort-v1";
 
 var DATA = { updated:null, global:null, fng:null, uah:null, coins:[] };
@@ -84,7 +87,11 @@ function load(){
   fetch("crypto.json?t=" + Date.now(), { cache:"no-store" })
     .then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then(function(j){
-      if(j && j.coins && j.coins.length){ DATA = j; }
+      if(j && j.coins && j.coins.length){
+        DATA = j;
+        DATA.coins = j.coins.filter(function(c){ return CG_LIST.indexOf(c.id) > -1; });
+        pruneQty();
+      }
       draw();
     })
     .catch(function(){ draw(); })
@@ -210,6 +217,20 @@ function drawList(){
 function loadQty(){
   try{ qty = JSON.parse(recall(K_QTY) || "{}") || {}; }catch(e){ qty = {}; }
 }
+
+/* Монети портфеля — усі, крім ринкових орієнтирів (BTC, ETH). */
+function portCoins(){
+  return DATA.coins.filter(function(c){ return c.group !== "ref"; });
+}
+
+/* Якщо монету прибрали зі списку, її стара кількість більше не повинна
+   підсумовуватись — інакше підсумок рахував би те, чого на екрані немає. */
+function pruneQty(){
+  var keep = {}, list = portCoins(), changed = false;
+  for(var i=0;i<list.length;i++) keep[list[i].sym] = 1;
+  for(var sym in qty){ if(!keep[sym]){ delete qty[sym]; changed = true; } }
+  if(changed) store(K_QTY, JSON.stringify(qty));
+}
 function parseQty(s){
   var n = parseFloat(String(s).replace(/\s/g,"").replace(",", "."));
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -266,9 +287,9 @@ function updateResults(){
 
 function drawPort(){
   var t = portTotals();
-  var h = "";
-  for(var i=0;i<DATA.coins.length;i++){
-    var c = DATA.coins[i], q = qty[c.sym] || 0, v = q && c.price ? q * c.price : 0;
+  var h = "", list = portCoins();
+  for(var i=0;i<list.length;i++){
+    var c = list[i], q = qty[c.sym] || 0, v = q && c.price ? q * c.price : 0;
     var share = v && t.now ? fmt(v / t.now * 100, 1) + "%" : "";
     h += '<div class="qty">' +
       '<div class="sym">' + esc(c.sym) + "<small>" + usd(c.price) + "</small></div>" +

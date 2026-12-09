@@ -16,7 +16,6 @@ const COINS = [
   { id: "ethereum",           sym: "ETH",  group: "ref" },
   { id: "ripple",             sym: "XRP",  group: "port" },
   { id: "cardano",            sym: "ADA",  group: "port" },
-  { id: "hedera-hashgraph",   sym: "HBAR", group: "port" },
   { id: "litecoin",           sym: "LTC",  group: "port" },
   { id: "dogecoin",           sym: "DOGE", group: "port" },
   { id: "shiba-inu",          sym: "SHIB", group: "port" },
