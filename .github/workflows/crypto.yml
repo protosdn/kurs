@@ -1,0 +1,50 @@
+name: Оновлення крипторинку
+
+on:
+  schedule:
+    # двічі на годину, о :05 і :35 — щоб не збігатися з оновленням курсів валют о :17
+    - cron: "5,35 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: crypto
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Зібрати дані ринку
+        run: node scripts/crypto.mjs
+
+      - name: Закомітити зміни
+        run: |
+          if [ -f /tmp/unchanged ]; then
+            echo "Без змін."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add crypto/crypto.json
+          # --cached, бо новий файл git diff без індексу не бачить
+          if git diff --cached --quiet; then
+            echo "crypto.json не змінився."
+            exit 0
+          fi
+          git commit -m "Крипто: $(date -u '+%Y-%m-%d %H:%M UTC')"
+          # курси валют пушить сусідній workflow — якщо він встиг раніше, доганяємо
+          for i in 1 2 3; do
+            git push && exit 0
+            echo "Пуш не вдався, спроба $i — підтягую зміни."
+            git pull --rebase --autostash origin main || exit 1
+          done
+          exit 1
